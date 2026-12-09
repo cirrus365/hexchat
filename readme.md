@@ -9,6 +9,28 @@ For more information on HexChat please read our [documentation](https://hexchat.
 - [Python API](https://hexchat.readthedocs.org/en/latest/script_python.html)
 - [Perl API](https://hexchat.readthedocs.org/en/latest/script_perl.html)
 
+## Apple Silicon
+
+The `osx/build.sh` script builds a relocatable ARM64 `HexChat.app` using GTK's
+Quartz backend. Install the dependencies with Homebrew, then run:
+
+```sh
+brew install meson pkgconf gtk+ openssl@3
+./osx/build.sh
+```
+
+The default minimum is macOS 14; packaging rejects dependencies built for a
+newer macOS version. On macOS 15, the current Homebrew dependency stack can be
+built for local testing with `MINIMUM_MACOS=15.0 ./osx/build.sh`. The resulting
+app is at `osx/HexChat.app` and is ad-hoc signed, not notarized. It includes the
+CA certificate store and a `Contents/Resources/dependency-inventory.json` file
+for tracking bundled-library versions. Lua, Python, Perl, and the optional
+plugins are disabled in this initial build.
+
+HexChat still uses GTK 2, which is unsupported upstream. A current dependency
+inventory and successful tests do not guarantee that the app is free of
+vulnerabilities; migrating to a maintained GTK version remains necessary.
+
 ---
 
 <sub>

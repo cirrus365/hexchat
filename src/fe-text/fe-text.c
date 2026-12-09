@@ -482,7 +482,9 @@ fe_args (int argc, char *argv[])
 	GOptionContext *context;
 
 #ifdef ENABLE_NLS
-	bindtextdomain (GETTEXT_PACKAGE, LOCALEDIR);
+	const char *localedir = g_getenv ("HEXCHAT_LOCALEDIR");
+
+	bindtextdomain (GETTEXT_PACKAGE, localedir ? localedir : LOCALEDIR);
 	bind_textdomain_codeset (GETTEXT_PACKAGE, "UTF-8");
 	textdomain (GETTEXT_PACKAGE);
 #endif

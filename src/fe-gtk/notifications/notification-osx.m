@@ -16,29 +16,41 @@
  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
  */
 
-#import <Cocoa/Cocoa.h>
-#include <gtkosxapplication.h>
+#import <Foundation/Foundation.h>
+#import <UserNotifications/UserNotifications.h>
 
 void
 notification_backend_show (const char *title, const char *text)
 {
-	NSString *str_title = [[NSString alloc] initWithUTF8String:title];
-	NSString *str_text = [[NSString alloc] initWithUTF8String:text];
+	@autoreleasepool {
+		NSString *str_title = [NSString stringWithUTF8String:title];
+		NSString *str_text = [NSString stringWithUTF8String:text];
+		UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
 
-	NSUserNotification *userNotification = [NSUserNotification new];
-	userNotification.title = str_title;
-	userNotification.informativeText = str_text;
-
-	NSUserNotificationCenter *center = [NSUserNotificationCenter defaultUserNotificationCenter];
-	[center scheduleNotification:userNotification];
-
-	[str_title release];
-	[str_text release];
+		[center requestAuthorizationWithOptions:UNAuthorizationOptionAlert
+			completionHandler:^(BOOL granted, NSError *error) {
+				if (!granted || error)
+					return;
+				UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
+				content.title = str_title;
+				content.body = str_text;
+				UNNotificationRequest *request = [UNNotificationRequest
+					requestWithIdentifier:[[NSUUID UUID] UUIDString]
+					content:content trigger:nil];
+				[center addNotificationRequest:request withCompletionHandler:nil];
+				[content release];
+			}];
+	}
 }
 
 int
 notification_backend_init (const char **error)
 {
+	if ([[NSBundle mainBundle] bundleIdentifier] == nil)
+	{
+		*error = "macOS notifications require an application bundle";
+		return 0;
+	}
 	return 1;
 }
 
@@ -50,5 +62,5 @@ notification_backend_deinit (void)
 int
 notification_backend_supported (void)
 {
-	return gtkosx_application_get_bundle_id () != NULL;
+	return [[NSBundle mainBundle] bundleIdentifier] != nil;
 }

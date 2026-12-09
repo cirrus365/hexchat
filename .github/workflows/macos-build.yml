@@ -1,0 +1,32 @@
+name: macOS Build
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+
+jobs:
+  macos_arm64:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Dependencies
+        run: brew install meson pkgconf gtk+ openssl@3
+
+      - name: Build and Test
+        run: ./osx/build.sh
+
+      - name: Verify Application Bundle
+        run: |
+          codesign --verify --deep --strict osx/HexChat.app
+          osx/HexChat.app/Contents/MacOS/hexchat-bin --version
+          ditto -c -k --keepParent osx/HexChat.app build-macos/HexChat-arm64.zip
+
+      - name: Upload Application
+        uses: actions/upload-artifact@v4
+        with:
+          name: HexChat-macOS-arm64
+          path: build-macos/HexChat-arm64.zip

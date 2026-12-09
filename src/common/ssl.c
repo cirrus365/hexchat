@@ -124,8 +124,8 @@ ASN1_TIME_snprintf (char *buf, int buf_len, ASN1_TIME * tm)
 }
 
 
-static void
-broke_oneline (char *oneline, char *parray[])
+void
+_SSL_split_cert_name (char *oneline, char *parray[])
 {
 	char *pt, *ppt;
 	int i;
@@ -133,13 +133,15 @@ broke_oneline (char *oneline, char *parray[])
 
 	i = 0;
 	ppt = pt = oneline + 1;
-	while ((pt = strchr (pt, '/')))
+	/* cert_info provides twelve pointers, including the NULL terminator. */
+	while (i < 11 && (pt = strchr (pt, '/')))
 	{
 		*pt = 0;
 		parray[i++] = ppt;
 		ppt = ++pt;
 	}
-	parray[i++] = ppt;
+	if (i < 11)
+		parray[i++] = ppt;
 	parray[i] = NULL;
 }
 
@@ -168,8 +170,8 @@ _SSL_get_cert_info (struct cert_info *cert_info, SSL * ssl)
 							 sizeof (cert_info->subject));
 	X509_NAME_oneline (X509_get_issuer_name (peer_cert), cert_info->issuer,
 							 sizeof (cert_info->issuer));
-	broke_oneline (cert_info->subject, cert_info->subject_word);
-	broke_oneline (cert_info->issuer, cert_info->issuer_word);
+	_SSL_split_cert_name (cert_info->subject, cert_info->subject_word);
+	_SSL_split_cert_name (cert_info->issuer, cert_info->issuer_word);
 
 	key = X509_get_X509_PUBKEY(peer_cert);
 	if (!X509_PUBKEY_get0_param(NULL, NULL, 0, &algor, key))
@@ -323,19 +325,28 @@ _SSL_socket (SSL_CTX *ctx, int sd)
 char *
 _SSL_set_verify (SSL_CTX *ctx, void *verify_callback)
 {
+	const char *cert_file = g_getenv ("HEXCHAT_CERT_FILE");
+
+	if (cert_file && *cert_file)
+	{
+		if (!SSL_CTX_load_verify_locations (ctx, cert_file, NULL))
+		{
+			__SSL_fill_err_buf ("SSL_CTX_load_verify_locations");
+			return (err_buf);
+		}
+	}
+	else
+	{
 #ifdef DEFAULT_CERT_FILE
-	if (!SSL_CTX_load_verify_locations (ctx, DEFAULT_CERT_FILE, NULL))
-	{
-		__SSL_fill_err_buf ("SSL_CTX_load_verify_locations");
-		return (err_buf);
-	}
+		if (!SSL_CTX_load_verify_locations (ctx, DEFAULT_CERT_FILE, NULL))
 #else
-	if (!SSL_CTX_set_default_verify_paths (ctx))
-	{
-		__SSL_fill_err_buf ("SSL_CTX_set_default_verify_paths");
-		return (err_buf);
-	}
+		if (!SSL_CTX_set_default_verify_paths (ctx))
 #endif
+		{
+			__SSL_fill_err_buf ("SSL_CTX_load_verify_locations");
+			return (err_buf);
+		}
+	}
 
 	SSL_CTX_set_verify (ctx, SSL_VERIFY_PEER, verify_callback);
 
@@ -422,7 +433,8 @@ _SSL_check_subject_altname (X509 *cert, const char *host)
 
 	altname_stack = X509_get_ext_d2i (cert, NID_subject_alt_name, NULL, NULL);
 	if (altname_stack == NULL)
-		return -1;
+		/* A present but undecodable extension must not permit CN fallback. */
+		return X509_get_ext_by_NID (cert, NID_subject_alt_name, -1) >= 0 ? -2 : -1;
 
 	addr = g_inet_address_new_from_string (host);
 	if (addr != NULL)
@@ -441,6 +453,10 @@ _SSL_check_subject_altname (X509 *cert, const char *host)
 
 		if (altname->type != type)
 			continue;
+
+		/* A relevant SAN takes precedence over the common name, even if it
+		 * does not match or cannot be decoded. */
+		rv = -2;
 
 		if (type == GEN_DNS)
 		{
@@ -557,10 +573,19 @@ int
 _SSL_check_hostname (X509 *cert, const char *host)
 {
 	int rv;
+	GInetAddress *addr;
 
 	rv = _SSL_check_subject_altname (cert, host);
 	if (rv == 0 || rv == -2)
 		return rv;
+
+	/* IP addresses must be authenticated against an IP address SAN. */
+	addr = g_inet_address_new_from_string (host);
+	if (addr != NULL)
+	{
+		g_object_unref (addr);
+		return -1;
+	}
 
 	return _SSL_check_common_name (cert, host);
 }

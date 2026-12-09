@@ -76,6 +76,13 @@ textevents = custom_target('textevents',
 if libssl_dep.found()
   common_sources += 'ssl.c'
   common_deps += libssl_dep
+
+  ssl_hostname_tests = executable('ssl_hostname_tests',
+    ['test-ssl.c', 'ssl.c'],
+    include_directories: config_h_include,
+    dependencies: [libgio_dep, libssl_dep],
+  )
+  test('TLS hostname validation', ssl_hostname_tests)
 endif
 
 if dbus_glib_dep.found()
@@ -102,7 +109,7 @@ hexchat_common_dep = declare_dependency(
   link_with: hexchat_common,
   include_directories: common_includes,
   compile_args: common_cflags,
-  dependencies: libgio_dep,
+  dependencies: common_deps + common_sysinfo_deps,
 )
 
 hexchat_plugin_dep = declare_dependency(

@@ -52,6 +52,10 @@ if host_machine.system() == 'windows'
   #  sources: 'notifications/notification-winrt.cpp'
   #)
 
+elif host_machine.system() == 'darwin'
+  add_languages('objc')
+  hexchat_gtk_sources += 'notifications/notification-osx.m'
+  hexchat_gtk_deps += dependency('appleframeworks', modules: ['Foundation', 'UserNotifications'])
 else
   hexchat_gtk_sources += 'notifications/notification-freedesktop.c'
 endif
