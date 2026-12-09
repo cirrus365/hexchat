@@ -27,6 +27,34 @@ CA certificate store and a `Contents/Resources/dependency-inventory.json` file
 for tracking bundled-library versions. Lua, Python, Perl, and the optional
 plugins are disabled in this initial build.
 
+### Creating a DMG
+
+After building the app, run the following commands from the repository root.
+They stage the app with an **Applications** shortcut, create a compressed DMG in
+`build-macos`, and verify its checksum. The version and minimum macOS version in
+the filename are read from the app's `Info.plist`:
+
+```sh
+version=$(plutil -extract CFBundleShortVersionString raw osx/HexChat.app/Contents/Info.plist)
+minimum_macos=$(plutil -extract LSMinimumSystemVersion raw osx/HexChat.app/Contents/Info.plist)
+dmg="build-macos/HexChat-${version}-macOS${minimum_macos}-arm64.dmg"
+
+staging=$(mktemp -d "${TMPDIR:-/tmp}/hexchat-dmg.XXXXXX")
+ditto osx/HexChat.app "$staging/HexChat.app"
+ln -s /Applications "$staging/Applications"
+codesign --verify --deep --strict "$staging/HexChat.app"
+
+mkdir -p build-macos
+hdiutil create -volname "HexChat" -srcfolder "$staging" \
+    -format UDZO -imagekey zlib-level=9 -ov "$dmg"
+hdiutil verify "$dmg"
+```
+
+Open the resulting image with `open "$dmg"`. The DMG is only as portable as the
+app it contains: a build made with `MINIMUM_MACOS=15.0` requires macOS 15 or
+later. Ad-hoc signing is suitable for local testing; public releases should use
+a Developer ID signature and Apple notarization.
+
 HexChat still uses GTK 2, which is unsupported upstream. A current dependency
 inventory and successful tests do not guarantee that the app is free of
 vulnerabilities; migrating to a maintained GTK version remains necessary.
